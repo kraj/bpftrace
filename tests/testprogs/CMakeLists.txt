@@ -131,7 +131,7 @@ file(MAKE_DIRECTORY
 # Create a stripped binary with a separate .debug file, placed in a subdir; used to verify
 # searching and parsing of external debuginfo via --debuginfo option.
 add_custom_command(
-  OUTPUT 
+  OUTPUT
     ${CMAKE_CURRENT_BINARY_DIR}/uprobe_test-stripped
     ${EXTERNAL_DEBUG_DIR}/uprobe_test-stripped.debug
   COMMAND ${LLVM_OBJCOPY} --only-keep-debug $<TARGET_FILE:uprobe_test> ${EXTERNAL_DEBUG_DIR}/uprobe_test-stripped.debug
@@ -145,7 +145,7 @@ list(APPEND testprogtargets
 # Second stripped binary (distinct build-id), with its .debug placed in the standard ./.debug/ subdir;
 # used to verify default build-id-based lookup.
 add_custom_command(
-  OUTPUT 
+  OUTPUT
     ${CMAKE_CURRENT_BINARY_DIR}/uprobe_separate_debug-stripped
     ${CMAKE_CURRENT_BINARY_DIR}/.debug/uprobe_separate_debug-stripped.debug
   COMMAND ${LLVM_OBJCOPY} --only-keep-debug $<TARGET_FILE:uprobe_separate_debug> ${CMAKE_CURRENT_BINARY_DIR}/.debug/uprobe_separate_debug-stripped.debug
@@ -160,11 +160,16 @@ list(APPEND testprogtargets
   ${CMAKE_CURRENT_BINARY_DIR}/.debug/uprobe_separate_debug-stripped.debug)
 
 # Build a binary with split DWARF (.dwo files) to verify parsing of the split debug info format.
+# Compile from within the output directory and pass a relative -o: some compilers
+# (e.g. clang) record the -o derived .dwo path verbatim in DW_AT_dwo_name without
+# applying -ffile-prefix-map, which would bake the absolute build directory into
+# both the binary and the .dwo file.
 add_custom_command(
   OUTPUT
     ${EXTERNAL_DEBUG_DIR}/dwo/uprobe_test-split
     ${EXTERNAL_DEBUG_DIR}/dwo/uprobe_test-split-uprobe_test.dwo
-  COMMAND ${CMAKE_C_COMPILER} ${testprog_raw_cc_flags} -g -O0 -gsplit-dwarf ${CMAKE_CURRENT_SOURCE_DIR}/uprobe_test.c -o ${EXTERNAL_DEBUG_DIR}/dwo/uprobe_test-split ${testprog_raw_ld_flags}
+  COMMAND ${CMAKE_C_COMPILER} ${testprog_raw_cc_flags} -g -O0 -gsplit-dwarf ${CMAKE_CURRENT_SOURCE_DIR}/uprobe_test.c -o uprobe_test-split ${testprog_raw_ld_flags}
+  WORKING_DIRECTORY ${EXTERNAL_DEBUG_DIR}/dwo
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/uprobe_test.c
 )
 list(APPEND testprogtargets ${EXTERNAL_DEBUG_DIR}/dwo/uprobe_test-split)
@@ -182,9 +187,10 @@ if(NOT (CMAKE_SYSTEM_PROCESSOR MATCHES "s390x" AND LLVM_VERSION_MAJOR LESS 23))
     OUTPUT
       ${EXTERNAL_DEBUG_DIR}/dwp/uprobe_test-split
       ${EXTERNAL_DEBUG_DIR}/dwp/uprobe_test-split.dwp
-    COMMAND ${CMAKE_C_COMPILER} ${testprog_raw_cc_flags} -g -O0 -gsplit-dwarf ${CMAKE_CURRENT_SOURCE_DIR}/uprobe_test.c -o ${EXTERNAL_DEBUG_DIR}/dwp/uprobe_test-split ${testprog_raw_ld_flags}
-    COMMAND ${LLVM_DWP} -e ${EXTERNAL_DEBUG_DIR}/dwp/uprobe_test-split -o ${EXTERNAL_DEBUG_DIR}/dwp/uprobe_test-split.dwp
+    COMMAND ${CMAKE_C_COMPILER} ${testprog_raw_cc_flags} -g -O0 -gsplit-dwarf ${CMAKE_CURRENT_SOURCE_DIR}/uprobe_test.c -o uprobe_test-split ${testprog_raw_ld_flags}
+    COMMAND ${LLVM_DWP} -e uprobe_test-split -o uprobe_test-split.dwp
     COMMAND ${CMAKE_COMMAND} -E rm -f ${EXTERNAL_DEBUG_DIR}/dwp/*.dwo
+    WORKING_DIRECTORY ${EXTERNAL_DEBUG_DIR}/dwp
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/uprobe_test.c
   )
   list(APPEND testprogtargets
